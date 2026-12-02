@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#05080a">
+<title>SYSTEM</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<!-- INTRO -->
+<section id="boot" class="screen on">
+  <div class="logo">SYS<b>TEM</b></div>
+  <div id="bootBar"><i id="bootFill"></i></div>
+  <div id="bootMsg">BOOTING</div>
+</section>
+
+<!-- LOGIN -->
+<section id="login" class="screen">
+  <div class="loginBox">
+    <div class="loginTitle">LOGIN FIRST</div>
+    <div class="loginSub">Aage badhne ke liye Google se sign in karo</div>
+    <button id="btnGoogle"><span class="gIcon">G</span>Sign in with Google</button>
+  </div>
+</section>
+
+<!-- HOME -->
+<section id="hq" class="screen">
+  <div class="cornerBar">
+    <button class="ibtn" id="btnProf" aria-label="Profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5"/></svg></button>
+    <button class="ibtn" id="btnSet" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2-1.2L14.2 3h-4l-.4 2.6a7 7 0 0 0-2 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2 1.2l.4 2.6h4l.4-2.6a7 7 0 0 0 2-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg></button>
+  </div>
+  <button id="btnMic" aria-label="Mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+</section>
+
+<!-- SHEET (Settings / Profile / Plan) -->
+<section id="sheet" class="screen"><div class="sheetBody" id="sheetBody"></div></section>
+
+<div id="updBar"><span>UPDATE FOUND</span><button id="btnUpd">UPDATE KARO</button></div>
+<div id="toast"></div>
+<script src="gfx.js"></script>
+<script src="app.js"></script>
+<script>if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){navigator.serviceWorker.register("sw.js").catch(function(){});}</script>
+</body>
+</html>
