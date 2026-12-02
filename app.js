@@ -227,7 +227,13 @@ window.UI.onOpenResult=function(ok,label){
 };
 window.UI.onMicError=function(code){
   micIdle();
-  if(code==='perm'){toast('Mic ki permission chahiye');setStatus('');}
-  else{toast('Mic ruk gaya, dubara dabao');setStatus('');}
+  var names={'1':'network timeout','2':'network error','3':'audio record error','4':'server error','5':'client error','6':'speech timeout (kuch suna nahi)','7':'samajh nahi aaya','8':'recognizer busy','9':'permission nahi mili (mic/Google)','10':'bahut saari requests','11':'server disconnect','12':'language support nahi','13':'language unavailable'};
+  var msg;
+  if(code==='perm'){msg='Mic ki permission chahiye (dialog me ALLOW dabao)';}
+  else if(code==='start'){msg='Recognizer start nahi hua (phone me voice service nahi?)';}
+  else if(code==='empty'){msg='Kuch suna nahi, dubara bolo';}
+  else{msg='Mic ruk gaya. Error '+code+(names[code]?': '+names[code]:'');}
+  toast(msg);setStatus('Mic error: '+code);
+  setTimeout(function(){if(!window.SystemBridge||!SystemBridge.isListening())setStatus('');},6000);
 };
 
