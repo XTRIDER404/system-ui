@@ -48,10 +48,17 @@ $('btnGoogle').addEventListener('click',function(){
   toast('Welcome Boss');
 });
 
-/* ---------- mic: pure animation ---------- */
+/* ---------- mic: native voice when available, animation-only otherwise ---------- */
+function setStatus(t){$('micStatus').textContent=t||'';}
+function micIdle(){SC.session=false;$('btnMic').classList.remove('live');}
 $('btnMic').addEventListener('click',function(){
-  SC.session=!SC.session;
-  this.classList.toggle('live',SC.session);
+  if(window.SystemBridge){
+    if(SC.session){micIdle();setStatus('');window.SystemBridge.stopListening();}
+    else{SC.session=true;this.classList.add('live');setStatus('SUN RAHA HOON...');window.SystemBridge.startListening();}
+  }else{
+    SC.session=!SC.session;
+    this.classList.toggle('live',SC.session);
+  }
 });
 
 /* ---------- sheets ---------- */
@@ -198,3 +205,29 @@ if(updBtn)updBtn.addEventListener('click',function(){
 });
 
 window.UI={skip:function(){store.set('logged',true);enterHQ();},login:function(){enterHQ();},logout:function(){store.set('logged',false);},setBoot:function(p){clearInterval(bt);BP=p;SC.bootP=p;$('bootFill').style.width=(p*100)+'%';},openSettings:openSettings,openPlan:openPlan,openProfile:openProfile};
+
+/* native bridge callbacks */
+function parseOpenCmd(t){
+  var m=t.toLowerCase();
+  if(m.indexOf('kholo')<0&&m.indexOf('khol do')<0&&m.indexOf('open')<0&&m.indexOf('chalao')<0&&m.indexOf('chalu')<0)return null;
+  var n=m.replace(/\b(khol do|kholo|open kar do|open karo|open|chalao|chalu karo|chalu|kar do|karo|app|please|plz)\b/g,' ').replace(/\s+/g,' ').trim();
+  return n.length?n:null;
+}
+window.UI.onListening=function(){setStatus('SUN RAHA HOON...');};
+window.UI.onCommand=function(t){
+  setStatus('"'+t+'"');
+  var app=parseOpenCmd(t);
+  if(app&&window.SystemBridge){window.SystemBridge.openApp(app);}
+  else{toast('Sun liya: '+t);micIdle();setTimeout(function(){setStatus('');},2500);}
+};
+window.UI.onOpenResult=function(ok,label){
+  micIdle();
+  if(ok){setStatus('');toast(label+' khul raha hai');}
+  else{setStatus('');toast('App nahi mila');}
+};
+window.UI.onMicError=function(code){
+  micIdle();
+  if(code==='perm'){toast('Mic ki permission chahiye');setStatus('');}
+  else{toast('Mic ruk gaya, dubara dabao');setStatus('');}
+};
+
