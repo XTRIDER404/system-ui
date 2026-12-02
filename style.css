@@ -84,3 +84,6 @@ textarea{min-height:96px;resize:vertical}
 #updBar.on{display:flex;animation:fadeIn .4s}
 #updBar span{font-size:13px;letter-spacing:.25em;color:var(--neon)}
 #updBar button{background:var(--neon);color:#062a26;border:0;border-radius:10px;padding:9px 14px;font-family:'Rajdhani',sans-serif;font-weight:700;font-size:13px;letter-spacing:.05em;cursor:pointer}
+
+/* mic status line */
+#micStatus{position:fixed;left:0;right:0;bottom:180px;text-align:center;font-size:13px;letter-spacing:.12em;color:var(--neon);text-shadow:0 0 12px rgba(45,212,191,.5);min-height:18px;pointer-events:none;z-index:30}
