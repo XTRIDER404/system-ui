@@ -51,10 +51,16 @@ $('btnGoogle').addEventListener('click',function(){
 /* ---------- mic: native voice when available, animation-only otherwise ---------- */
 function setStatus(t){$('micStatus').textContent=t||'';}
 function micIdle(){SC.session=false;$('btnMic').classList.remove('live');}
+var micWatch=null;
 $('btnMic').addEventListener('click',function(){
   if(window.SystemBridge){
-    if(SC.session){micIdle();setStatus('');window.SystemBridge.stopListening();}
-    else{SC.session=true;this.classList.add('live');setStatus('SUN RAHA HOON...');window.SystemBridge.startListening();}
+    if(SC.session){clearTimeout(micWatch);micIdle();setStatus('');window.SystemBridge.stopListening();}
+    else{
+      SC.session=true;this.classList.add('live');setStatus('SUN RAHA HOON...');
+      var self=this;
+      micWatch=setTimeout(function(){if(SC.session){window.UI.onMicError('start');}},5000);
+      try{window.SystemBridge.startListening();}catch(e){clearTimeout(micWatch);window.UI.onMicError('start');}
+    }
   }else{
     SC.session=!SC.session;
     this.classList.toggle('live',SC.session);
@@ -207,17 +213,34 @@ if(updBtn)updBtn.addEventListener('click',function(){
 window.UI={skip:function(){store.set('logged',true);enterHQ();},login:function(){enterHQ();},logout:function(){store.set('logged',false);},setBoot:function(p){clearInterval(bt);BP=p;SC.bootP=p;$('bootFill').style.width=(p*100)+'%';},openSettings:openSettings,openPlan:openPlan,openProfile:openProfile};
 
 /* native bridge callbacks */
+function mkSet(l){var o={};for(var i=0;i<l.length;i++)o[l[i]]=true;return o;}
+var OPEN_VERBS=mkSet(['kholo','khol','kholdo','kholiye','kholna','open','launch','chalu','chalao','start','खोलो','खोल','खोलिए','खोलना','ओपन','चालू','चलाओ']);
+var FILLERS=mkSet(['do','de','dena','karo','kar','kardo','please','plz','pls','ko','ka','ki','ke','app','apps','application','mujhe','mere','meri','liye','zara','jara','na','ji','jaldi','ek','the','a','दो','दे','करो','कर','को','का','की','ऐप','एप','एप्लिकेशन','मुझे','ज़रा','जरा','जी','ना']);
+var APP_ALIAS={'व्हाट्सएप':'whatsapp','वॉट्सएप':'whatsapp','यूट्यूब':'youtube','कैमरा':'camera','क्रोम':'chrome','इंस्टाग्राम':'instagram','फेसबुक':'facebook','गैलरी':'gallery','सेटिंग्स':'settings','जीमेल':'gmail','टेलीग्राम':'telegram','मैप्स':'maps','whats':'whatsapp'};
 function parseOpenCmd(t){
-  var m=t.toLowerCase();
-  if(m.indexOf('kholo')<0&&m.indexOf('khol do')<0&&m.indexOf('open')<0&&m.indexOf('chalao')<0&&m.indexOf('chalu')<0)return null;
-  var n=m.replace(/\b(khol do|kholo|open kar do|open karo|open|chalao|chalu karo|chalu|kar do|karo|app|please|plz)\b/g,' ').replace(/\s+/g,' ').trim();
-  return n.length?n:null;
+  window.__noapp=false;
+  var m=String(t||'').toLowerCase().replace(/[.,!?;:।"'()\-]/g,' ');
+  m=m.replace(/\bwhats\s+app\b/g,'whatsapp').replace(/\byou\s+tube\b/g,'youtube').replace(/\s+/g,' ').trim();
+  if(!m)return null;
+  var tok=m.split(' '),hasVerb=false,rest=[];
+  for(var i=0;i<tok.length;i++){var w=tok[i];
+    if(OPEN_VERBS[w]){hasVerb=true;continue;}
+    if(FILLERS[w]){continue;}
+    rest.push(w);}
+  if(!hasVerb)return null;
+  if(!rest.length){window.__noapp=true;return null;}
+  if(rest.length>3)return null;
+  var n=rest.join(' ');
+  if(APP_ALIAS[n])n=APP_ALIAS[n];
+  return n;
 }
-window.UI.onListening=function(){setStatus('SUN RAHA HOON...');};
+window.UI.onListening=function(){clearTimeout(micWatch);setStatus('SUN RAHA HOON...');};
 window.UI.onCommand=function(t){
+  clearTimeout(micWatch);
   setStatus('"'+t+'"');
   var app=parseOpenCmd(t);
   if(app&&window.SystemBridge){window.SystemBridge.openApp(app);}
+  else if(window.__noapp){toast('App ka naam bolo, jaise "whatsapp kholo"');micIdle();setTimeout(function(){setStatus('');},2500);}
   else{toast('Sun liya: '+t);micIdle();setTimeout(function(){setStatus('');},2500);}
 };
 window.UI.onOpenResult=function(ok,label){
@@ -226,14 +249,11 @@ window.UI.onOpenResult=function(ok,label){
   else{setStatus('');toast('App nahi mila');}
 };
 window.UI.onMicError=function(code){
-  micIdle();
-  var names={'1':'network timeout','2':'network error','3':'audio record error','4':'server error','5':'client error','6':'speech timeout (kuch suna nahi)','7':'samajh nahi aaya','8':'recognizer busy','9':'permission nahi mili (mic/Google)','10':'bahut saari requests','11':'server disconnect','12':'language support nahi','13':'language unavailable'};
-  var msg;
-  if(code==='perm'){msg='Mic ki permission chahiye (dialog me ALLOW dabao)';}
-  else if(code==='start'){msg='Recognizer start nahi hua (phone me voice service nahi?)';}
-  else if(code==='empty'){msg='Kuch suna nahi, dubara bolo';}
-  else{msg='Mic ruk gaya. Error '+code+(names[code]?': '+names[code]:'');}
-  toast(msg);setStatus('Mic error: '+code);
-  setTimeout(function(){if(!window.SystemBridge||!SystemBridge.isListening())setStatus('');},6000);
+  micIdle();clearTimeout(micWatch);
+  var ERR={'1':'Network timeout hua. Internet check karo, phir mic dabao.','2':'Network error aaya. Internet check karo.','3':'Awaaz record nahi ho payi. Mic kisi aur app me to nahi chal raha?','4':'Speech server ne jawab nahi diya. Thodi der baad try karo.','5':'Recognizer me dikkat aayi. Mic dubara dabao.','6':'Kuch bola nahi gaya. Mic dabao aur bolo.','7':'Samajh nahi aaya. Dubara saaf bolo.','8':'Recognizer abhi busy hai. Ek second ruko.','9':'Mic ki permission nahi mili. Settings me allow karo.','10':'Bahut zyada requests ho gayi. Thodi der ruko.','11':'Speech service disconnect ho gayi. Dubara try karo.','12':'Ye language support nahi ho rahi.','13':'Ye language abhi available nahi hai.','perm':'Mic ki permission chahiye. Dialog me ALLOW dabao.','start':'Recognizer start nahi hua. Phone ki voice service check karni padegi.','empty':'Kuch sunai nahi diya. Dubara bolo.'};
+  var c=String(code==null?'':code);
+  var msg=ERR[c]||'Ajeeb error aaya (code '+c+'). Mic dubara dabao.';
+  toast(msg);setStatus('MIC ERROR '+c.toUpperCase()+': '+msg);
+  setTimeout(function(){if(!SC.session)setStatus('');},7000);
 };
 
