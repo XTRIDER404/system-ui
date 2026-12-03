@@ -72,23 +72,40 @@ function hudIdle(){$('hudStatus').textContent='Mic dabao shuru karne ke liye';$(
 /* ---------- voice (offline Vosk via native bridge) ---------- */
 var listening=false;
 function modelStatus(){try{if(window.SystemBridge&&SystemBridge.voskModelStatus)return SystemBridge.voskModelStatus();}catch(e){}return 'none';}
+function sherpaStatus(){try{if(window.SystemBridge&&SystemBridge.sherpaStatus)return SystemBridge.sherpaStatus();}catch(e){}return 'none';}
+var curEngine='vosk';
 function refreshModelLine(){
   var ml=$('modelLine');ml.innerHTML='';
-  var st=modelStatus();
-  if(st==='ready'||st==='loading'){ml.textContent='';return;}
-  if(st==='downloading'){ml.textContent='Voice download ho raha hai...';return;}
+  var s=sherpaStatus(),v=modelStatus();
+  if(s==='downloading'){ml.textContent='Hindi AI voice download ho raha hai...';return;}
+  if(v==='downloading'){ml.textContent='Voice download ho raha hai...';return;}
+  if(s==='ready'||s==='loading'){ml.textContent='';return;}
+  if(s==='missing'){
+    ml.appendChild(document.createTextNode('Behtar Hindi AI voice (ek baar 375 MB download)'+(v==='ready'?' - abhi Vosk se chalega':'')+'.'));
+    var b=el('button','','Download karo');b.onclick=function(){startSherpaDownload();};ml.appendChild(b);
+    return;
+  }
+  if(v==='ready'||v==='loading'){ml.textContent='';return;}
+  if(s==='none'&&v==='none')return;
   ml.appendChild(document.createTextNode('Offline voice abhi nahi hai (ek baar 42 MB download).'));
-  var b=el('button','','Download karo');b.onclick=function(){startModelDownload();};ml.appendChild(b);
+  var b2=el('button','','Download karo');b2.onclick=function(){startModelDownload();};ml.appendChild(b2);
 }
 function startModelDownload(){
   $('modelLine').textContent='Download shuru ho raha hai...';
   try{SystemBridge.voskDownload();}catch(e){refreshModelLine();}
 }
+function startSherpaDownload(){
+  $('modelLine').textContent='Download shuru ho raha hai (375 MB, WiFi accha rahe)...';
+  try{SystemBridge.sherpaDownload();}catch(e){refreshModelLine();}
+}
 $('btnMic').addEventListener('click',function(){
-  if(listening){try{SystemBridge.voskStop();}catch(e){}return;}
-  var st=modelStatus();
-  if(st!=='ready'){startModelDownload();return;}
-  try{SystemBridge.voskListen();}catch(e){toast('Voice start nahi hua. Dubara dabao.');}
+  if(listening){try{if(curEngine==='sherpa')SystemBridge.sherpaListen();else SystemBridge.voskStop();}catch(e){}return;}
+  var s=sherpaStatus(),v=modelStatus();
+  if(s==='ready'||s==='loading'){curEngine='sherpa';try{SystemBridge.sherpaListen();}catch(e){toast('Voice start nahi hua. Dubara dabao.');}return;}
+  if(v==='ready'){curEngine='vosk';try{SystemBridge.voskListen();}catch(e){toast('Voice start nahi hua. Dubara dabao.');}return;}
+  if(s==='downloading'||v==='downloading'){toast('Voice download ho raha hai, thoda ruko.');return;}
+  if(s==='missing'){startSherpaDownload();return;}
+  if(v==='missing'){startModelDownload();return;}
 });
 
 /* speak (mute aware) */
@@ -116,17 +133,39 @@ var asstB={
     return 'Yaad rakh liya. Ab '+S.memory.length+' baatein yaad hain.';
   }
 };
+function geminiErrMsg(e){
+  if(e==='nokey')return 'Gemini key nahi daali. Profile (upar avatar) me free key daalo, phir AI jawab dega.';
+  if(e==='badkey')return 'API key galat hai. Profile me sahi Gemini key daalo (aistudio.google.com/apikey).';
+  if(e==='blocked')return 'Ye API key blocked ya expire ho gayi hai. AI Studio se nayi free key banao aur Profile me daalo.';
+  if(e==='quota')return 'Aaj ki free Gemini limit khatam ho gayi. Kal phir try karo ya doosri key daalo.';
+  if(e==='network')return 'Internet nahi chal raha. Connection on karke dubara bolo.';
+  if(e==='empty')return 'AI se koi jawab nahi aaya. Dubara bolo.';
+  return 'Gemini se dikkat ('+e+'). Thodi der baad dubara bolo.';
+}
+/* -> Promise of {t:text} or {err:code}; err: nokey|badkey|blocked|quota|network|empty|HTTP <status> */
 function gemini(prompt){
-  return fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key='+encodeURIComponent(S.apiKey),{
-    method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})
-  }).then(function(r){return r.json();}).then(function(j){
-    try{var o=j.candidates[0].content.parts[0].text;return (o||'').trim()||null;}catch(e){return null;}
-  }).catch(function(){return null;});
+  return new Promise(function(res){
+    if(!S.apiKey){res({err:'nokey'});return;}
+    fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key='+encodeURIComponent(S.apiKey),{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})
+    }).then(function(r){
+      if(!r.ok){
+        if(r.status===400){res({err:'badkey'});return;}
+        if(r.status===401||r.status===403){res({err:'blocked'});return;}
+        if(r.status===429){res({err:'quota'});return;}
+        res({err:'HTTP '+r.status});return;
+      }
+      r.json().then(function(j){
+        try{var o=j.candidates[0].content.parts[0].text;o=(o||'').trim();res(o?{t:o}:{err:'empty'});}
+        catch(e){res({err:'empty'});}
+      }).catch(function(){res({err:'empty'});});
+    }).catch(function(){res({err:'network'});});
+  });
 }
 /* free-form command -> structured action (JSON) via Gemini; null = no key/failure */
 function brainAct(t){
-  if(!S.apiKey)return Promise.resolve(null);
+  if(!S.apiKey)return Promise.resolve({err:'nokey'});
   var mem=S.memory.slice(-10).join('; ');
   var p='Tum SYSTEM ho, '+(S.fname||'Santosh')+' (Boss) ka voice assistant. User ka command samajh ke SIRF ek JSON object do, koi aur text nahi, koi markdown nahi. '+
     'Sirf ye actions allowed hain: '+
@@ -142,8 +181,9 @@ function brainAct(t){
     '{"a":"remember","text":"BAAT"} koi baat hamesha yaad rakhni hai. '+
     '{"a":"answer","text":"JAWAB"} koi sawaal ya baat: Hinglish (Roman) me 1-2 line ka chhota jawab. '+
     'Naam Hinglish me jo bola wo hi rakho. Time AM/PM ko 24-ghante me badlo (subah=AM, shaam/raat=PM).'+(mem?' Yaad rakhi baatein: '+mem:'')+' Command: '+t;
-  return gemini(p).then(function(txt){
-    if(!txt)return null;
+  return gemini(p).then(function(g){
+    if(g.err)return g;
+    var txt=g.t;
     var m=txt.replace(/```json|```/g,'').trim();
     var i=m.indexOf('{'),j=m.lastIndexOf('}');
     if(i<0||j<=i)return {a:'answer',text:m};
@@ -175,7 +215,7 @@ function handle(t){
       setHud('thinking','Soch raha hoon...');
       $('reply').textContent='...';
       brainAct(t).then(function(act){
-        if(!act){say('AI se jawab nahi mila. Internet ya API key check karo.');return;}
+        if(!act||act.err){say(geminiErrMsg(act?act.err:'empty'));return;}
         var out;try{out=execAct(act);}catch(e){out='Kaam nahi ho paya, dubara bolo.';}
         say(out);
       });
@@ -256,10 +296,16 @@ function visionAsk(b64){
   fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key='+encodeURIComponent(S.apiKey),{
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({contents:[{parts:[{text:'Is photo me kya hai? Hinglish (Roman script) me 1-2 line me batao, seedha.'},{inline_data:{mime_type:'image/jpeg',data:b64}}]}]})
-  }).then(function(r){return r.json();}).then(function(j){
-    var ans='';try{ans=j.candidates[0].content.parts[0].text;}catch(e){}
-    if(ans){closeCam();say(ans);}else{$('camHint').textContent='Samajh nahi aaya. Dubara dabao.';}
-  }).catch(function(){$('camHint').textContent='Internet ya API key ki dikkat. Dubara try karo.';});
+  }).then(function(r){
+    if(!r.ok){
+      var e=r.status===400?'badkey':(r.status===401||r.status===403)?'blocked':r.status===429?'quota':'HTTP '+r.status;
+      $('camHint').textContent=geminiErrMsg(e);return;
+    }
+    r.json().then(function(j){
+      var ans='';try{ans=j.candidates[0].content.parts[0].text;}catch(e){}
+      if(ans){closeCam();say(ans);}else{$('camHint').textContent='Samajh nahi aaya. Dubara dabao.';}
+    }).catch(function(){$('camHint').textContent='Jawab padh nahi paya. Dubara try karo.';});
+  }).catch(function(){$('camHint').textContent=geminiErrMsg('network');});
 }
 
 /* ---------- sheets ---------- */
@@ -490,6 +536,21 @@ if(updBtn)updBtn.addEventListener('click',function(){
 });
 
 window.UI={skip:function(){store.set('logged',true);enterHQ();},login:function(){enterHQ();},logout:function(){store.set('logged',false);},setBoot:function(p){clearInterval(bt);BP=p;SC.bootP=p;$('bootFill').style.width=(p*100)+'%';},openSettings:openControls,openControls:openControls,openPlan:openPlan,openProfile:openProfile};
+
+/* ---------- sherpa (Hindi AI voice) callbacks ---------- */
+window.UI.onSherpaListening=function(){listening=true;curEngine='sherpa';$('heard').textContent='';setHud('listening','SYSTEM sun raha hai... (band karne ke liye mic dabao)');};
+window.UI.onSherpaDecoding=function(){listening=false;setHud('thinking','Samajh raha hoon...');};
+window.UI.onSherpaCommand=function(t){listening=false;setHud('thinking','Soch raha hoon...');handle(t);};
+window.UI.onSherpaNoModel=function(){listening=false;hudIdle();refreshModelLine();$('reply').textContent='Pehle Hindi AI voice download karo (button neeche).';};
+window.UI.onSherpaDownload=function(p){$('modelLine').textContent='Hindi AI voice: '+p+'%';};
+window.UI.onSherpaReady=function(){refreshModelLine();say('Nayi Hindi AI voice taiyaar hai. Mic dabao aur bolo.');};
+window.UI.onSherpaLoaded=function(){refreshModelLine();};
+window.UI.onSherpaDownloadError=function(m){$('modelLine').textContent='Download nahi hua: '+m;};
+window.UI.onSherpaError=function(c){
+  listening=false;hudIdle();
+  var m={permission:'Mic ki permission do, phir mic dabao.',start:'Voice start nahi hua. Dubara dabao ya type karo.',empty:'Kuch sunai nahi diya, dubara bolo.'};
+  $('reply').textContent=m[c]||('Mic error: '+c);
+};
 
 /* ---------- vosk callbacks from native shell ---------- */
 window.UI.onVoskListening=function(){listening=true;$('heard').textContent='';setHud('listening','SYSTEM sun raha hai...');};
