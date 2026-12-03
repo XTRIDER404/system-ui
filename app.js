@@ -267,7 +267,8 @@ var asstB={
   url:function(u){return SystemBridge.openUrl(u);},
   call:function(n){return SystemBridge.dialContact(n);},
   openApp:function(t){return SystemBridge.tryOpenApp(t);},
-  waSend:function(name,msg){return waStart(name,msg);}
+  waSend:function(name,msg){return waStart(name,msg);},
+  pause:function(){try{return SystemBridge.acPause?SystemBridge.acPause():false;}catch(e){return false;}}
 };
 function asstSay(t){$('asstReply').textContent=t;try{if(window.SystemBridge&&SystemBridge.speak)SystemBridge.speak(t);}catch(e){}}
 function asstRefreshModel(){
@@ -276,12 +277,17 @@ function asstRefreshModel(){
   if(st==='ready'||st==='loading'){$('asstModel').textContent='Voice taiyaar (offline)';$('btnAsstDl').style.display='none';}
   else if(st==='downloading'){$('asstModel').textContent='Voice download ho raha hai...';$('btnAsstDl').style.display='none';}
   else{$('asstModel').textContent='Offline voice abhi nahi hai. Ek baar download karo (internet chahiye).';$('btnAsstDl').style.display='inline-block';}
+  try{$('btnAsstAc').style.display=(window.SystemBridge&&SystemBridge.acEnabled&&!SystemBridge.acEnabled())?'inline-block':'none';}catch(e){$('btnAsstAc').style.display='none';}
 }
 function openAssistant(){$('asst').classList.add('on');asstRefreshModel();}
 function closeAssistant(){$('asst').classList.remove('on');}
 $('btnAsst').addEventListener('click',openAssistant);
 $('btnAsstX').addEventListener('click',closeAssistant);
 $('btnAsstDl').addEventListener('click',function(){$('btnAsstDl').style.display='none';$('asstModel').textContent='Download shuru...';try{SystemBridge.voskDownload();}catch(e){}});
+$('btnAsstAc').addEventListener('click',function(){
+  try{SystemBridge.acOpenSettings();}catch(e){}
+  asstSay('Settings me: Accessibility > Downloaded apps (ya Installed services) > SYSTEM > ON > Allow/OK. Phir wapas aa jao.');
+});
 $('btnAsstMic').addEventListener('click',function(){if(window.SystemBridge&&SystemBridge.voskListen)SystemBridge.voskListen();});
 function asstHandle(t){
   $('asstHeard').textContent='Suna: '+t;
@@ -328,5 +334,17 @@ window.UI.onContactResult=function(nm,num){
   else if(d.length===11&&d.charAt(0)==='0')d='91'+d.slice(1);
   if(d.length<10){asstSay(p.name+' ka number sahi nahi mila.');return;}
   SystemBridge.openUrl('https://wa.me/'+d+'?text='+encodeURIComponent(p.msg));
-  asstSay('WhatsApp khul raha hai: '+(nm||p.name)+'. Message likh ke ready hai, send tum dabao.');
+  var who=nm||p.name;
+  if(SystemBridge.acEnabled&&SystemBridge.acEnabled()){
+    asstSay('WhatsApp khul raha hai: '+who+'. Message bhej raha hoon...');
+    setTimeout(function(){
+      var r;try{r=SystemBridge.acClick('Send');}catch(e){r='off';}
+      if(r==='ok'){asstSay('Bhej diya '+who+' ko.');}
+      else if(r==='blocked'){asstSay('Is app me touch control band rakha hai. Send tum dabao.');}
+      else if(r==='off'){asstSay('Touch control off ho gaya. WhatsApp me send tum dabao.');}
+      else{asstSay('WhatsApp khula hai, message likha hai. Send tum dabao.');}
+    },2800);
+  }else{
+    asstSay('WhatsApp khul raha hai: '+who+'. Message likh ke ready hai, send tum dabao. Touch control ON karoge to main khud bhej dunga.');
+  }
 };
