@@ -1,12 +1,20 @@
 'use strict';
-/* SYSTEM - UI shell only. No voice, no AI, no old code. */
+/* SYSTEM - single-screen voice assistant. Apna code, apna design. */
 function $(id){return document.getElementById(id);}
 function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e;}
 var SC=CR.sceneState;
 
 /* local store (phone only) */
 var store={get:function(k,d){try{var v=localStorage.getItem('sys_'+k);return v===null?d:JSON.parse(v);}catch(e){return d;}},set:function(k,v){try{localStorage.setItem('sys_'+k,JSON.stringify(v));}catch(e){}}};
-var S={colour:store.get('colour','teal'),plan:store.get('plan','normal'),codePrem:store.get('codePrem',''),codeVip:store.get('codeVip',''),fx:store.get('fx',true),textSize:store.get('textSize','normal')};
+var S={
+  colour:store.get('colour','teal'),plan:store.get('plan','normal'),
+  codePrem:store.get('codePrem',''),codeVip:store.get('codeVip',''),
+  fx:store.get('fx',true),textSize:store.get('textSize','normal'),
+  fname:store.get('fname',''),lname:store.get('lname',''),
+  voice:store.get('voice','male'),apiKey:store.get('apiKey',''),
+  avatar:store.get('avatar',''),muted:store.get('muted',false),
+  memory:store.get('memory',[]),reminders:store.get('reminders',[])
+};
 
 var PALETTE={red:['#ff2244','#c4122f','#5a0716'],teal:['#2dd4bf','#0f766e','#0c2b28'],cyan:['#67e8f9','#1a8fb3','#063a4d'],purple:['#b66bff','#6a2fb3','#2a0f4d'],gold:['#ffc83d','#b3801a','#4d3306']};
 function applyColour(){var p=PALETTE[S.colour]||PALETTE.teal,r=document.documentElement.style;r.setProperty('--neon',p[0]);r.setProperty('--red',p[1]);r.setProperty('--deep',p[2]);}
@@ -17,7 +25,7 @@ applyTextSize();
 SC.fx=S.fx;
 
 var toastT=null;
-function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){t.classList.remove('on');},2200);}
+function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){t.classList.remove('on');},2600);}
 
 /* ---------- intro ---------- */
 var BP=0;
@@ -48,24 +56,170 @@ $('btnGoogle').addEventListener('click',function(){
   toast('Welcome Boss');
 });
 
-/* ---------- mic: native voice when available, animation-only otherwise ---------- */
-function setStatus(t){$('micStatus').textContent=t||'';}
-function micIdle(){SC.session=false;$('btnMic').classList.remove('live');}
-var micWatch=null;
+/* ---------- HUD states (idle / listening / thinking / speaking) ---------- */
+function setHud(state,txt){
+  var s=$('hudStatus');
+  if(txt!==undefined)s.textContent=txt;
+  var live=(state==='listening'||state==='speaking');
+  $('waveL').classList.toggle('live',live);
+  $('waveR').classList.toggle('live',live);
+  $('btnMic').classList.toggle('live',state==='listening');
+  if(state!=='idle')$('hudRow').classList.add('full');
+  SC.session=(state==='listening');
+}
+function hudIdle(){$('hudStatus').textContent='Mic dabao shuru karne ke liye';$('waveL').classList.remove('live');$('waveR').classList.remove('live');$('btnMic').classList.remove('live');SC.session=false;}
+
+/* ---------- voice (offline Vosk via native bridge) ---------- */
+var listening=false;
+function modelStatus(){try{if(window.SystemBridge&&SystemBridge.voskModelStatus)return SystemBridge.voskModelStatus();}catch(e){}return 'none';}
+function refreshModelLine(){
+  var ml=$('modelLine');ml.innerHTML='';
+  var st=modelStatus();
+  if(st==='ready'||st==='loading'){ml.textContent='';return;}
+  if(st==='downloading'){ml.textContent='Voice download ho raha hai...';return;}
+  ml.appendChild(document.createTextNode('Offline voice abhi nahi hai (ek baar 42 MB download).'));
+  var b=el('button','','Download karo');b.onclick=function(){startModelDownload();};ml.appendChild(b);
+}
+function startModelDownload(){
+  $('modelLine').textContent='Download shuru ho raha hai...';
+  try{SystemBridge.voskDownload();}catch(e){refreshModelLine();}
+}
 $('btnMic').addEventListener('click',function(){
-  if(window.SystemBridge){
-    if(SC.session){clearTimeout(micWatch);micIdle();setStatus('');window.SystemBridge.stopListening();}
-    else{
-      SC.session=true;this.classList.add('live');setStatus('SUN RAHA HOON...');
-      var self=this;
-      micWatch=setTimeout(function(){if(SC.session){window.UI.onMicError('start');}},5000);
-      try{window.SystemBridge.startListening();}catch(e){clearTimeout(micWatch);window.UI.onMicError('start');}
-    }
-  }else{
-    SC.session=!SC.session;
-    this.classList.toggle('live',SC.session);
-  }
+  if(listening){try{SystemBridge.voskStop();}catch(e){}return;}
+  var st=modelStatus();
+  if(st!=='ready'){startModelDownload();return;}
+  try{SystemBridge.voskListen();}catch(e){toast('Voice start nahi hua. Dubara dabao.');}
 });
+
+/* speak (mute aware) */
+function say(t){
+  $('reply').textContent=t;
+  if(S.muted)return;
+  setHud('speaking','SYSTEM bol raha hai...');
+  try{if(window.SystemBridge&&SystemBridge.speak)SystemBridge.speak(t);}catch(e){}
+  setTimeout(hudIdle,Math.min(6000,900+t.length*55));
+}
+
+/* ---------- command handling ---------- */
+var asstB={
+  torch:function(on){return SystemBridge.torch(on);},
+  timer:function(s){return SystemBridge.setTimer(s);},
+  alarm:function(h,m){return SystemBridge.setAlarm(h,m);},
+  url:function(u){return SystemBridge.openUrl(u);},
+  call:function(n){return SystemBridge.dialContact(n);},
+  openApp:function(t){return SystemBridge.tryOpenApp(t);},
+  waSend:function(name,msg){return waStart(name,msg);},
+  pause:function(){try{return SystemBridge.acPause?SystemBridge.acPause():false;}catch(e){return false;}},
+  remember:function(line){
+    S.memory.push(line);if(S.memory.length>50)S.memory=S.memory.slice(-50);
+    store.set('memory',S.memory);
+    return 'Yaad rakh liya. Ab '+S.memory.length+' baatein yaad hain.';
+  }
+};
+function brain(t){
+  if(!S.apiKey)return Promise.resolve(null);
+  var mem=S.memory.slice(-10).join('; ');
+  var prompt='Tum SYSTEM ho, '+(S.fname||'Santosh')+' (Boss) ka personal voice assistant. Hinglish (Roman script) me 1-2 line ka chhota jawab do, seedha aur dosti wala. Agar poochha kaam tum nahi kar sakte to seedha bolo kya nahi kar sakte.'+(mem?' In baaton ko hamesha yaad rakho: '+mem:'')+' Boss ne kaha: '+t;
+  return fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key='+encodeURIComponent(S.apiKey),{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})
+  }).then(function(r){return r.json();}).then(function(j){
+    try{var o=j.candidates[0].content.parts[0].text;return (o||'').trim()||null;}catch(e){return null;}
+  }).catch(function(){return null;});
+}
+function handle(t){
+  $('heard').textContent='Suna: '+t;
+  var r;try{r=parseCmd(t,asstB);}catch(e){r='Kuch gadbad ho gayi, dubara bolo.';}
+  if(r&&r.indexOf('Ye command abhi nahi aata')===0){
+    if(S.apiKey){
+      setHud('thinking','Soch raha hoon...');
+      $('reply').textContent='...';
+      brain(t).then(function(ans){
+        if(ans){say(ans);}
+        else{say('AI se jawab nahi mila. Internet ya API key check karo.');}
+      });
+      return;
+    }
+    say(r+' AI wale jawab ke liye Profile me free Gemini key daalo.');
+    return;
+  }
+  say(r);
+}
+function asstSend(){var v=$('asstTxt');if(v.value.trim()){handle(v.value.trim());v.value='';}}
+$('btnAsstGo').addEventListener('click',asstSend);
+$('asstTxt').addEventListener('keydown',function(e){if(e.key==='Enter')asstSend();});
+
+/* ---------- side buttons: mute, camera, keyboard ---------- */
+function refreshMute(){$('btnMute').classList.toggle('on',S.muted);}
+refreshMute();
+$('btnMute').addEventListener('click',function(){
+  S.muted=!S.muted;store.set('muted',S.muted);refreshMute();
+  toast(S.muted?'Awaaz band (mute)':'Awaaz chalu');
+  if(S.muted){try{if(SystemBridge.speakStop)SystemBridge.speakStop();}catch(e){}}
+});
+$('btnKb').addEventListener('click',function(){
+  var tr=$('typeRow');tr.classList.toggle('on');
+  if(tr.classList.contains('on'))setTimeout(function(){$('asstTxt').focus();},80);
+});
+$('btnCam').addEventListener('click',openCam);
+
+/* ---------- camera watching mode ---------- */
+var camStream=null,camFacing='environment';
+function openCam(){
+  $('cam').classList.add('on');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    $('camHint').textContent='Camera is SYSTEM version me nahi chalega. Naya APK aayega, tab kaam karega.';
+    return;
+  }
+  startCam();
+}
+function startCam(){
+  stopCamStream();
+  navigator.mediaDevices.getUserMedia({video:{facingMode:camFacing},audio:false}).then(function(st){
+    camStream=st;$('camVid').srcObject=st;
+    $('camHint').textContent='Screen dabao, main bataunga kya dikh raha hai';
+  }).catch(function(){
+    $('camHint').textContent='Camera nahi khul paya. Naya SYSTEM APK chahiye (camera permission), ya permission do.';
+  });
+}
+function stopCamStream(){if(camStream){try{camStream.getTracks().forEach(function(t){t.stop();});}catch(e){}camStream=null;}}
+function closeCam(){stopCamStream();$('cam').classList.remove('on');}
+$('btnCamX').addEventListener('click',closeCam);
+$('btnCamFlip').addEventListener('click',function(){camFacing=(camFacing==='environment')?'user':'environment';startCam();});
+$('camVid').addEventListener('click',function(){
+  var v=$('camVid');
+  if(!camStream||!v.videoWidth)return;
+  var c=document.createElement('canvas');c.width=Math.min(768,v.videoWidth);c.height=Math.round(v.videoHeight*c.width/v.videoWidth);
+  c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+  var b64=c.toDataURL('image/jpeg',0.7).split(',')[1];
+  visionAsk(b64);
+});
+$('btnCamGal').addEventListener('click',function(){$('camFile').click();});
+$('camFile').addEventListener('change',function(){
+  var f=this.files&&this.files[0];if(!f)return;
+  var rd=new FileReader();
+  rd.onload=function(){
+    var img=new Image();
+    img.onload=function(){
+      var c=document.createElement('canvas');var w=Math.min(768,img.width);c.width=w;c.height=Math.round(img.height*w/img.width);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      visionAsk(c.toDataURL('image/jpeg',0.7).split(',')[1]);
+    };
+    img.src=rd.result;
+  };
+  rd.readAsDataURL(f);this.value='';
+});
+function visionAsk(b64){
+  if(!S.apiKey){$('camHint').textContent='Photo samajhne ke liye Profile me free Gemini API key daalo.';return;}
+  $('camHint').textContent='Dekh raha hoon...';
+  fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key='+encodeURIComponent(S.apiKey),{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({contents:[{parts:[{text:'Is photo me kya hai? Hinglish (Roman script) me 1-2 line me batao, seedha.'},{inline_data:{mime_type:'image/jpeg',data:b64}}]}]})
+  }).then(function(r){return r.json();}).then(function(j){
+    var ans='';try{ans=j.candidates[0].content.parts[0].text;}catch(e){}
+    if(ans){closeCam();say(ans);}else{$('camHint').textContent='Samajh nahi aaya. Dubara dabao.';}
+  }).catch(function(){$('camHint').textContent='Internet ya API key ki dikkat. Dubara try karo.';});
+}
 
 /* ---------- sheets ---------- */
 function openSheetShow(){var sh=$('sheet');sh.classList.add('show');void sh.offsetWidth;sh.classList.add('in');}
@@ -78,9 +232,10 @@ function sheetHead(title,sub){
   h.appendChild(tw);var x=el('button','sbtn','X');x.onclick=function(){closeSheet();};h.appendChild(x);b.appendChild(h);return b;
 }
 
-/* ---------- Settings ---------- */
-function openSettings(){
-  var b=sheetHead('SETTINGS','');
+/* ---------- Controls (menu) ---------- */
+function openControls(){
+  var b=sheetHead('SYSTEM CONTROLS','Phone par kya kya allowed hai');
+  /* colour */
   var cr=el('div','row');var cl=el('div');cl.appendChild(document.createTextNode('Colour'));cr.appendChild(cl);
   var sw=el('div','swatches');
   Object.keys(PALETTE).forEach(function(k){
@@ -89,9 +244,32 @@ function openSettings(){
     sw.appendChild(s);
   });
   cr.appendChild(sw);b.appendChild(cr);
-  var pr=el('div','row'),pl=el('div');pl.appendChild(document.createTextNode('Plan'));pl.appendChild(el('small','','Normal / Premium / VIP'));
-  pr.appendChild(pl);pr.appendChild(el('span','badge '+S.plan,S.plan.toUpperCase()));
-  pr.style.cursor='pointer';pr.onclick=function(){openPlan();};b.appendChild(pr);
+  /* screen control (touch control) - real */
+  var acOn=false;try{acOn=!!(window.SystemBridge&&SystemBridge.acEnabled&&SystemBridge.acEnabled());}catch(e){}
+  var sr=el('div','row'),sl=el('div');sl.appendChild(document.createTextNode('Screen control'));sl.appendChild(el('small','','SYSTEM tap, type aur scroll kar sakta hai'));
+  var stg=el('button','switch'+(acOn?' on':''));stg.setAttribute('aria-label','screen control');
+  stg.onclick=function(){
+    var on=false;try{on=!!(SystemBridge.acEnabled&&SystemBridge.acEnabled());}catch(e){}
+    if(!on){try{SystemBridge.acOpenSettings();}catch(e){}
+      toast('Settings me: Accessibility > SYSTEM > ON > Allow');
+    }else{toast('Band karne ke liye Settings > Accessibility > SYSTEM > OFF');try{SystemBridge.acOpenSettings();}catch(e){}}
+    setTimeout(openControls,600);
+  };
+  sr.appendChild(sl);sr.appendChild(stg);b.appendChild(sr);
+  /* coming-in-next-apk toggles */
+  function soonRow(title,sub){
+    var r=el('div','row'),l=el('div');l.appendChild(document.createTextNode(title));l.appendChild(el('small','',sub));
+    var tg=el('button','switch');tg.setAttribute('aria-label',title);
+    tg.onclick=function(){toast('Ye agle SYSTEM APK me aayega, ban raha hai');};
+    r.appendChild(l);r.appendChild(tg);r.style.opacity='.55';b.appendChild(r);
+  }
+  soonRow('Screen reading','SYSTEM screen par kya hai padh sakta hai');
+  soonRow('Hey SYSTEM','"Hey SYSTEM" bolo to kahin se bhi khule');
+  soonRow('Bubble on Hey SYSTEM','Wake word par floating bubble dikhega');
+  soonRow('Call assistant','Incoming call me madad (permission chahiye)');
+  soonRow('Notification access','Notifications padhna, sirf tumhare kahne par');
+  var warn=el('small','','Google Pay / PhonePe jaise payment apps screen access ON hone par payment block kar dete hain. Pay karne se pehle Screen control band kar do. SYSTEM payment apps me khud kabhi tap nahi karta.');
+  warn.style.cssText='display:block;color:#8b8fa3;font-size:11.5px;margin:14px 2px 4px;line-height:1.6';b.appendChild(warn);
   b.appendChild(el('div','sec','AUR THODI SETTINGS'));
   var fr=el('div','row'),fl=el('div');fl.appendChild(document.createTextNode('Background particles'));fl.appendChild(el('small','','Aasman me chhote chhote star dots'));
   var fsw=el('button','switch'+(S.fx?' on':''));fsw.setAttribute('aria-label','particles');
@@ -108,42 +286,81 @@ function openSettings(){
   openSheetShow();
 }
 
-/* ---------- Plan ---------- */
-function openPlan(){
-  var b=sheetHead('PLAN','Sab kuch is phone me, koi payment nahi');
-  b.appendChild(el('div','sec','ABHI KA PLAN'));
-  var cur=el('div','row'),cl=el('div');
-  var nm=S.plan==='vip'?'VIP':S.plan==='premium'?'Premium':'Normal';
-  cl.appendChild(document.createTextNode(nm));
-  var tg=el('span','tag','ACTIVE');tg.style.marginLeft='8px';cl.appendChild(tg);
-  cl.appendChild(el('small','',S.plan==='vip'?'Sab features (jab add honge)':S.plan==='premium'?'Zyada features (jab add honge)':'Basic'));
-  cur.appendChild(cl);cur.appendChild(el('span','badge '+S.plan,S.plan.toUpperCase()));b.appendChild(cur);
-  b.appendChild(el('div','sec','PLAN BADLO (activation code)'));
-  var ci=el('input');ci.type='password';ci.placeholder='Code likho';b.appendChild(ci);
-  var act=el('button','saveBtn','ACTIVATE');act.onclick=function(){
-    var c=ci.value.trim();
-    if(c&&S.codeVip&&c===S.codeVip)S.plan='vip';
-    else if(c&&S.codePrem&&c===S.codePrem)S.plan='premium';
-    else{toast('Galat code');return;}
-    store.set('plan',S.plan);toast('Plan active: '+S.plan.toUpperCase());openPlan();};b.appendChild(act);
-  var no=el('button','saveBtn ghostBtn','Normal plan pe jao');no.onclick=function(){S.plan='normal';store.set('plan','normal');toast('Normal plan active');openPlan();};b.appendChild(no);
-  b.appendChild(el('div','sec','OWNER: CODES SET KARO'));
-  var p1=el('input');p1.type='password';p1.placeholder='Premium code (naya)';b.appendChild(p1);
-  var p2=el('input');p2.type='password';p2.placeholder='VIP code (naya)';b.appendChild(p2);
-  var sv=el('button','saveBtn','CODES SAVE KARO');sv.onclick=function(){
-    if(p1.value.trim()){S.codePrem=p1.value.trim();store.set('codePrem',S.codePrem);}
-    if(p2.value.trim()){S.codeVip=p2.value.trim();store.set('codeVip',S.codeVip);}
-    toast('Codes save ho gaye (sirf is phone me)');openPlan();};b.appendChild(sv);
-  var nt=el('small','','Codes sirf is phone me rehte hain. Koi payment ya server nahi.');nt.style.cssText='display:block;color:#8b8fa3;font-size:11px;margin:10px 2px';b.appendChild(nt);
-  openSheetShow();
+/* ---------- Profile & Memory ---------- */
+function collapseRow(title,count){
+  var w=el('div');var r=el('div','row'),l=el('div');l.appendChild(document.createTextNode(title));
+  r.appendChild(l);r.appendChild(el('span','',(count!==undefined?String(count):'')+' ▾'));
+  var body=el('div');body.style.display='none';
+  r.style.cursor='pointer';r.onclick=function(){body.style.display=body.style.display==='none'?'block':'none';};
+  w.appendChild(r);w.appendChild(body);return{wrap:w,body:body};
 }
-
-/* ---------- Profile ---------- */
 function openProfile(){
-  var b=sheetHead('PROFILE','');
-  var av=el('div','avatarBig','SK');b.appendChild(av);
-  b.appendChild(el('div','pnameTxt','Santosh Kumar'));
-  var bw=el('div');bw.style.cssText='text-align:center;margin-top:8px';bw.appendChild(el('span','badge '+S.plan,S.plan.toUpperCase()+' USER'));b.appendChild(bw);
+  var b=sheetHead('PROFILE & MEMORY','Sirf is phone me save hota hai');
+  /* avatar */
+  var av=el('div','avatarBig',(S.fname||'S').charAt(0).toUpperCase()+(S.lname||'K').charAt(0).toUpperCase());
+  if(S.avatar){av.style.backgroundImage='url('+S.avatar+')';av.style.backgroundSize='cover';av.textContent='';}
+  av.style.cursor='pointer';av.title='Photo badlo';
+  var af=el('input');af.type='file';af.accept='image/*';af.style.display='none';
+  af.onchange=function(){
+    var f=af.files&&af.files[0];if(!f)return;
+    var rd=new FileReader();rd.onload=function(){
+      var img=new Image();img.onload=function(){
+        var c=document.createElement('canvas');c.width=c.height=160;
+        var s=Math.min(img.width,img.height);
+        c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,160,160);
+        S.avatar=c.toDataURL('image/jpeg',0.75);store.set('avatar',S.avatar);openProfile();
+      };img.src=rd.result;
+    };rd.readAsDataURL(f);
+  };
+  av.onclick=function(){af.click();};
+  b.appendChild(av);b.appendChild(af);
+  b.appendChild(el('div','pnameTxt',(S.fname||'Santosh')+' '+(S.lname||'Kumar')));
+  var bw=el('div');bw.style.cssText='text-align:center;margin-top:4px';bw.appendChild(el('span','badge '+S.plan,S.plan.toUpperCase()+' USER'));b.appendChild(bw);
+  /* name */
+  b.appendChild(el('div','sec','NAAM'));
+  var n1=el('input');n1.placeholder='First name';n1.value=S.fname;b.appendChild(n1);
+  var n2=el('input');n2.placeholder='Last name';n2.value=S.lname;b.appendChild(n2);
+  /* voice */
+  b.appendChild(el('div','sec','VOICE'));
+  var vr=el('div','seg');vr.style.margin='4px 0 8px';
+  [['male','Male (gehri)'],['female','Female (patli)']].forEach(function(vd){
+    var vb=el('button','segBtn'+(S.voice===vd[0]?' on':''),vd[1]);
+    vb.onclick=function(){S.voice=vd[0];store.set('voice',S.voice);[].forEach.call(vr.children,function(c){c.classList.remove('on');});vb.classList.add('on');toast('Voice save ho gayi. Agle APK me lagegi.');};
+    vr.appendChild(vb);
+  });
+  b.appendChild(vr);
+  /* api key */
+  b.appendChild(el('div','sec','API KEY (optional, Gemini free)'));
+  var kw=el('div');kw.style.cssText='display:flex;gap:8px;align-items:center';
+  var ki=el('input');ki.type='password';ki.placeholder='aistudio.google.com/apikey se free key';ki.value=S.apiKey;ki.style.flex='1';
+  var sh=el('button','sbtn','SHOW');sh.onclick=function(){ki.type=ki.type==='password'?'text':'password';sh.textContent=ki.type==='password'?'SHOW':'HIDE';};
+  kw.appendChild(ki);kw.appendChild(sh);b.appendChild(kw);
+  var kn=el('small','','Key na ho to bhi chalega. Key daalne par AI se jawab aur photo samajhna chalu. Key sirf is phone me rehti hai.');
+  kn.style.cssText='display:block;color:#8b8fa3;font-size:11px;margin:2px 2px 8px';b.appendChild(kn);
+  /* memory */
+  b.appendChild(el('div','sec','MEMORY (hamesha yaad rahega)'));
+  var mt=el('textarea');mt.placeholder='Jo kuch SYSTEM ko hamesha yaad rakhna ho, yahan likho. Ek line = ek baat.';mt.value=S.memory.join('\n');b.appendChild(mt);
+  b.appendChild(el('small','',S.memory.length+' baatein saved. Bolo "yaad rakho ..." to bhi add hoti hain.'));
+  /* saved / reminders collapsibles */
+  var sc=collapseRow('Saved by SYSTEM',S.memory.length);
+  S.memory.forEach(function(mn){var d=el('div','row');d.appendChild(el('small','',mn));sc.body.appendChild(d);});
+  if(!S.memory.length)sc.body.appendChild(el('small','','Abhi kuch saved nahi.'));
+  b.appendChild(sc.wrap);
+  var rc=collapseRow('Reminders',S.reminders.length);
+  S.reminders.forEach(function(rn){var d=el('div','row');d.appendChild(el('small','',rn));rc.body.appendChild(d);});
+  if(!S.reminders.length)rc.body.appendChild(el('small','','Koi reminder nahi. Bolo: subah 6 baje alarm.'));
+  b.appendChild(rc.wrap);
+  var ro=collapseRow('Routines','jald');
+  ro.body.appendChild(el('small','','Routines agle update me aayenge.'));
+  b.appendChild(ro.wrap);
+  /* save */
+  var sv=el('button','saveBtn','SAVE');sv.onclick=function(){
+    S.fname=n1.value.trim();S.lname=n2.value.trim();store.set('fname',S.fname);store.set('lname',S.lname);
+    S.apiKey=ki.value.trim();store.set('apiKey',S.apiKey);
+    S.memory=mt.value.split('\n').map(function(x){return x.trim();}).filter(function(x){return x;});store.set('memory',S.memory);
+    toast('Save ho gaya');openProfile();
+  };b.appendChild(sv);
+  /* plan */
   b.appendChild(el('div','sec','PLAN BADLO'));
   var sel=S.plan;
   var rows={};
@@ -183,7 +400,28 @@ function openProfile(){
   openSheetShow();
 }
 
-$('btnSet').addEventListener('click',openSettings);
+/* ---------- Plan codes (owner) ---------- */
+function openPlan(){
+  var b=sheetHead('PLAN','Sab kuch is phone me, koi payment nahi');
+  b.appendChild(el('div','sec','ABHI KA PLAN'));
+  var cur=el('div','row'),cl=el('div');
+  var nm=S.plan==='vip'?'VIP':S.plan==='premium'?'Premium':'Normal';
+  cl.appendChild(document.createTextNode(nm));
+  var tg=el('span','tag','ACTIVE');tg.style.marginLeft='8px';cl.appendChild(tg);
+  cl.appendChild(el('small','',S.plan==='vip'?'Sab features (jab add honge)':S.plan==='premium'?'Zyada features (jab add honge)':'Basic'));
+  cur.appendChild(cl);cur.appendChild(el('span','badge '+S.plan,S.plan.toUpperCase()));b.appendChild(cur);
+  b.appendChild(el('div','sec','OWNER: CODES SET KARO'));
+  var p1=el('input');p1.type='password';p1.placeholder='Premium code (naya)';b.appendChild(p1);
+  var p2=el('input');p2.type='password';p2.placeholder='VIP code (naya)';b.appendChild(p2);
+  var sv=el('button','saveBtn','CODES SAVE KARO');sv.onclick=function(){
+    if(p1.value.trim()){S.codePrem=p1.value.trim();store.set('codePrem',S.codePrem);}
+    if(p2.value.trim()){S.codeVip=p2.value.trim();store.set('codeVip',S.codeVip);}
+    toast('Codes save ho gaye (sirf is phone me)');openPlan();};b.appendChild(sv);
+  var nt=el('small','','Codes sirf is phone me rehte hain. Koi payment ya server nahi.');nt.style.cssText='display:block;color:#8b8fa3;font-size:11px;margin:10px 2px';b.appendChild(nt);
+  openSheetShow();
+}
+
+$('btnMenu').addEventListener('click',openControls);
 $('btnProf').addEventListener('click',openProfile);
 
 /* ---------- update check (GitHub Pages) ---------- */
@@ -210,114 +448,28 @@ if(updBtn)updBtn.addEventListener('click',function(){
   }else{done();}
 });
 
-window.UI={skip:function(){store.set('logged',true);enterHQ();},login:function(){enterHQ();},logout:function(){store.set('logged',false);},setBoot:function(p){clearInterval(bt);BP=p;SC.bootP=p;$('bootFill').style.width=(p*100)+'%';},openSettings:openSettings,openPlan:openPlan,openProfile:openProfile};
+window.UI={skip:function(){store.set('logged',true);enterHQ();},login:function(){enterHQ();},logout:function(){store.set('logged',false);},setBoot:function(p){clearInterval(bt);BP=p;SC.bootP=p;$('bootFill').style.width=(p*100)+'%';},openSettings:openControls,openControls:openControls,openPlan:openPlan,openProfile:openProfile};
 
-/* native bridge callbacks */
-function mkSet(l){var o={};for(var i=0;i<l.length;i++)o[l[i]]=true;return o;}
-var OPEN_VERBS=mkSet(['kholo','khol','kholdo','kholiye','kholna','open','launch','chalu','chalao','start','खोलो','खोल','खोलिए','खोलना','ओपन','चालू','चलाओ']);
-var FILLERS=mkSet(['do','de','dena','karo','kar','kardo','please','plz','pls','ko','ka','ki','ke','app','apps','application','mujhe','mere','meri','liye','zara','jara','na','ji','jaldi','ek','the','a','दो','दे','करो','कर','को','का','की','ऐप','एप','एप्लिकेशन','मुझे','ज़रा','जरा','जी','ना']);
-var APP_ALIAS={'व्हाट्सएप':'whatsapp','वॉट्सएप':'whatsapp','यूट्यूब':'youtube','कैमरा':'camera','क्रोम':'chrome','इंस्टाग्राम':'instagram','फेसबुक':'facebook','गैलरी':'gallery','सेटिंग्स':'settings','जीमेल':'gmail','टेलीग्राम':'telegram','मैप्स':'maps','whats':'whatsapp'};
-function parseOpenCmd(t){
-  window.__noapp=false;
-  var m=String(t||'').toLowerCase().replace(/[.,!?;:।"'()\-]/g,' ');
-  m=m.replace(/\bwhats\s+app\b/g,'whatsapp').replace(/\byou\s+tube\b/g,'youtube').replace(/\s+/g,' ').trim();
-  if(!m)return null;
-  var tok=m.split(' '),hasVerb=false,rest=[];
-  for(var i=0;i<tok.length;i++){var w=tok[i];
-    if(OPEN_VERBS[w]){hasVerb=true;continue;}
-    if(FILLERS[w]){continue;}
-    rest.push(w);}
-  if(!hasVerb)return null;
-  if(!rest.length){window.__noapp=true;return null;}
-  if(rest.length>3)return null;
-  var n=rest.join(' ');
-  if(APP_ALIAS[n])n=APP_ALIAS[n];
-  return n;
-}
-window.UI.onListening=function(){clearTimeout(micWatch);setStatus('SUN RAHA HOON...');};
-window.UI.onCommand=function(t){
-  clearTimeout(micWatch);
-  setStatus('"'+t+'"');
-  var app=parseOpenCmd(t);
-  if(app&&window.SystemBridge){window.SystemBridge.openApp(app);}
-  else if(window.__noapp){toast('App ka naam bolo, jaise "whatsapp kholo"');micIdle();setTimeout(function(){setStatus('');},2500);}
-  else{toast('Sun liya: '+t);micIdle();setTimeout(function(){setStatus('');},2500);}
-};
-window.UI.onOpenResult=function(ok,label){
-  micIdle();
-  if(ok){setStatus('');toast(label+' khul raha hai');}
-  else{setStatus('');toast('App nahi mila');}
-};
-window.UI.onMicError=function(code){
-  micIdle();clearTimeout(micWatch);
-  var ERR={'1':'Network timeout hua. Internet check karo, phir mic dabao.','2':'Network error aaya. Internet check karo.','3':'Awaaz record nahi ho payi. Mic kisi aur app me to nahi chal raha?','4':'Speech server ne jawab nahi diya. Thodi der baad try karo.','5':'Recognizer me dikkat aayi. Mic dubara dabao.','6':'Kuch bola nahi gaya. Mic dabao aur bolo.','7':'Samajh nahi aaya. Dubara saaf bolo.','8':'Recognizer abhi busy hai. Ek second ruko.','9':'Mic ki permission nahi mili. Settings me allow karo.','10':'Bahut zyada requests ho gayi. Thodi der ruko.','11':'Speech service disconnect ho gayi. Dubara try karo.','12':'Ye language support nahi ho rahi.','13':'Ye language abhi available nahi hai.','perm':'Mic ki permission chahiye. Dialog me ALLOW dabao.','start':'Recognizer start nahi hua. Phone ki voice service check karni padegi.','empty':'Kuch sunai nahi diya. Dubara bolo.','novoiceapp':'Phone me koi voice app nahi mila. Play Store se Google app install/update karo.','cancel':'Voice dialog band ho gaya. Mic dabao, dubara bolo.'};
-  var c=String(code==null?'':code);
-  var msg=ERR[c]||'Ajeeb error aaya (code '+c+'). Mic dubara dabao.';
-  toast(msg);setStatus('MIC ERROR '+c.toUpperCase()+': '+msg);
-  setTimeout(function(){if(!SC.session)setStatus('');},7000);
-};
-
-
-
-/* ---------- ASSISTANT (offline voice + commands) ---------- */
-var asstB={
-  torch:function(on){return SystemBridge.torch(on);},
-  timer:function(s){return SystemBridge.setTimer(s);},
-  alarm:function(h,m){return SystemBridge.setAlarm(h,m);},
-  url:function(u){return SystemBridge.openUrl(u);},
-  call:function(n){return SystemBridge.dialContact(n);},
-  openApp:function(t){return SystemBridge.tryOpenApp(t);},
-  waSend:function(name,msg){return waStart(name,msg);},
-  pause:function(){try{return SystemBridge.acPause?SystemBridge.acPause():false;}catch(e){return false;}}
-};
-function asstSay(t){$('asstReply').textContent=t;try{if(window.SystemBridge&&SystemBridge.speak)SystemBridge.speak(t);}catch(e){}}
-function asstRefreshModel(){
-  if(!window.SystemBridge||!SystemBridge.voskModelStatus){$('asstModel').textContent='Voice ke liye naya SYSTEM version chahiye (update aayega).';return;}
-  var st=SystemBridge.voskModelStatus();
-  if(st==='ready'||st==='loading'){$('asstModel').textContent='Voice taiyaar (offline)';$('btnAsstDl').style.display='none';}
-  else if(st==='downloading'){$('asstModel').textContent='Voice download ho raha hai...';$('btnAsstDl').style.display='none';}
-  else{$('asstModel').textContent='Offline voice abhi nahi hai. Ek baar download karo (internet chahiye).';$('btnAsstDl').style.display='inline-block';}
-  try{$('btnAsstAc').style.display=(window.SystemBridge&&SystemBridge.acEnabled&&!SystemBridge.acEnabled())?'inline-block':'none';}catch(e){$('btnAsstAc').style.display='none';}
-}
-function openAssistant(){$('asst').classList.add('on');asstRefreshModel();}
-function closeAssistant(){$('asst').classList.remove('on');}
-$('btnAsst').addEventListener('click',openAssistant);
-$('btnAsstX').addEventListener('click',closeAssistant);
-$('btnAsstDl').addEventListener('click',function(){$('btnAsstDl').style.display='none';$('asstModel').textContent='Download shuru...';try{SystemBridge.voskDownload();}catch(e){}});
-$('btnAsstAc').addEventListener('click',function(){
-  try{SystemBridge.acOpenSettings();}catch(e){}
-  asstSay('Settings me: Accessibility > Downloaded apps (ya Installed services) > SYSTEM > ON > Allow/OK. Phir wapas aa jao.');
-});
-$('btnAsstMic').addEventListener('click',function(){if(window.SystemBridge&&SystemBridge.voskListen)SystemBridge.voskListen();});
-function asstHandle(t){
-  $('asstHeard').textContent='Suna: '+t;
-  var r;try{r=parseCmd(t,asstB);}catch(e){r='Kuch gadbad ho gayi, dubara bolo.';}
-  asstSay(r);
-}
-function asstSend(){var v=$('asstTxt');if(v.value.trim()){asstHandle(v.value.trim());v.value='';}}
-$('btnAsstGo').addEventListener('click',asstSend);
-$('asstTxt').addEventListener('keydown',function(e){if(e.key==='Enter')asstSend();});
-
-/* vosk callbacks from native shell */
-window.UI.onVoskListening=function(){$('asstHeard').textContent='SUN RAHA HOON... bolo';$('btnAsstMic').classList.add('live');};
-window.UI.onVoskPartial=function(t){$('asstHeard').textContent=t;};
-window.UI.onVoskCommand=function(t){$('btnAsstMic').classList.remove('live');asstHandle(t);};
-window.UI.onVoskNoModel=function(){$('btnAsstMic').classList.remove('live');asstRefreshModel();$('asstReply').textContent='Pehle voice download karo (button upar).';};
-window.UI.onVoskDownload=function(p){$('asstModel').textContent='Voice download: '+p+'%';};
-window.UI.onVoskModelReady=function(){asstRefreshModel();asstSay('Voice taiyaar hai. Mic dabao aur bolo.');};
-window.UI.onVoskDownloadError=function(m){$('asstModel').textContent='Download nahi hua: '+m;$('btnAsstDl').style.display='inline-block';};
+/* ---------- vosk callbacks from native shell ---------- */
+window.UI.onVoskListening=function(){listening=true;$('heard').textContent='';setHud('listening','SYSTEM sun raha hai...');};
+window.UI.onVoskPartial=function(t){$('heard').textContent=t;};
+window.UI.onVoskCommand=function(t){listening=false;setHud('thinking','Soch raha hoon...');handle(t);};
+window.UI.onVoskNoModel=function(){listening=false;hudIdle();refreshModelLine();$('reply').textContent='Pehle voice download karo (button neeche).';};
+window.UI.onVoskDownload=function(p){$('modelLine').textContent='Voice download: '+p+'%';};
+window.UI.onVoskModelReady=function(){refreshModelLine();say('Voice taiyaar hai. Mic dabao aur bolo.');};
+window.UI.onVoskDownloadError=function(m){$('modelLine').textContent='Download nahi hua: '+m;};
 window.UI.onVoskError=function(c){
-  $('btnAsstMic').classList.remove('live');
+  listening=false;hudIdle();
   var m={permission:'Mic ki permission do, phir mic dabao.',start:'Voice start nahi hua. Dubara dabao ya type karo.',cancel:'Mic band. Dubara dabao.',empty:'Kuch sunai nahi diya, dubara bolo.'};
-  $('asstReply').textContent=m[c]||('Mic error: '+c);
+  $('reply').textContent=m[c]||('Mic error: '+c);
 };
 window.UI.onVoskCallResult=function(res,name){
-  if(res&&res.indexOf('ok')===0)asstSay('Dialer khol diya: '+(res.length>3?res.slice(3):name)+'. Call button tum dabao.');
-  else if(res==='notfound')asstSay(name+' naam ka contact nahi mila.');
-  else asstSay('Contacts ki permission nahi mili.');
+  if(res&&res.indexOf('ok')===0)say('Dialer khol diya: '+(res.length>3?res.slice(3):name)+'. Call button tum dabao.');
+  else if(res==='notfound')say(name+' naam ka contact nahi mila.');
+  else say('Contacts ki permission nahi mili.');
 };
 
-/* whatsapp send: contact lookup then wa.me link (he taps send himself) */
+/* whatsapp send: contact lookup then wa.me link */
 var waPending=null;
 function waStart(name,msg){
   if(!window.SystemBridge||!SystemBridge.findContact)return 'Is SYSTEM version me ye command nahi hai (update aayega).';
@@ -328,23 +480,26 @@ function waStart(name,msg){
 window.UI.onContactResult=function(nm,num){
   if(!waPending)return;
   var p=waPending;waPending=null;
-  if(!num){asstSay(p.name+' naam ka contact nahi mila.');return;}
+  if(!num){say(p.name+' naam ka contact nahi mila.');return;}
   var d=String(num).replace(/[^0-9]/g,'');
   if(d.length===10)d='91'+d;
   else if(d.length===11&&d.charAt(0)==='0')d='91'+d.slice(1);
-  if(d.length<10){asstSay(p.name+' ka number sahi nahi mila.');return;}
+  if(d.length<10){say(p.name+' ka number sahi nahi mila.');return;}
   SystemBridge.openUrl('https://wa.me/'+d+'?text='+encodeURIComponent(p.msg));
   var who=nm||p.name;
   if(SystemBridge.acEnabled&&SystemBridge.acEnabled()){
-    asstSay('WhatsApp khul raha hai: '+who+'. Message bhej raha hoon...');
+    say('WhatsApp khul raha hai: '+who+'. Message bhej raha hoon...');
     setTimeout(function(){
       var r;try{r=SystemBridge.acClick('Send');}catch(e){r='off';}
-      if(r==='ok'){asstSay('Bhej diya '+who+' ko.');}
-      else if(r==='blocked'){asstSay('Is app me touch control band rakha hai. Send tum dabao.');}
-      else if(r==='off'){asstSay('Touch control off ho gaya. WhatsApp me send tum dabao.');}
-      else{asstSay('WhatsApp khula hai, message likha hai. Send tum dabao.');}
+      if(r==='ok'){say('Bhej diya '+who+' ko.');}
+      else if(r==='blocked'){say('Is app me touch control band rakha hai. Send tum dabao.');}
+      else if(r==='off'){say('Touch control off ho gaya. WhatsApp me send tum dabao.');}
+      else{say('WhatsApp khula hai, message likha hai. Send tum dabao.');}
     },2800);
   }else{
-    asstSay('WhatsApp khul raha hai: '+who+'. Message likh ke ready hai, send tum dabao. Touch control ON karoge to main khud bhej dunga.');
+    say('WhatsApp khul raha hai: '+who+'. Message likh ke ready hai, send tum dabao. Touch control ON karoge to main khud bhej dunga.');
   }
 };
+
+/* first paint */
+refreshModelLine();
