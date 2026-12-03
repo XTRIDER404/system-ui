@@ -1,5 +1,5 @@
 /* SYSTEM service worker: cache-first for app files, network for version check, explicit UPDATE refresh. */
-var C='sys-cache-v2';
+var C='sys-cache-v3';
 var FILES=['./','index.html','style.css','gfx.js','parser.js','app.js'];
 self.addEventListener('install',function(e){self.skipWaiting();});
 self.addEventListener('activate',function(e){e.waitUntil(clients.claim());});
