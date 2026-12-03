@@ -257,3 +257,55 @@ window.UI.onMicError=function(code){
   setTimeout(function(){if(!SC.session)setStatus('');},7000);
 };
 
+
+
+/* ---------- ASSISTANT (offline voice + commands) ---------- */
+var asstB={
+  torch:function(on){return SystemBridge.torch(on);},
+  timer:function(s){return SystemBridge.setTimer(s);},
+  alarm:function(h,m){return SystemBridge.setAlarm(h,m);},
+  url:function(u){return SystemBridge.openUrl(u);},
+  call:function(n){return SystemBridge.dialContact(n);},
+  openApp:function(t){return SystemBridge.tryOpenApp(t);}
+};
+function asstSay(t){$('asstReply').textContent=t;try{if(window.SystemBridge&&SystemBridge.speak)SystemBridge.speak(t);}catch(e){}}
+function asstRefreshModel(){
+  if(!window.SystemBridge||!SystemBridge.voskModelStatus){$('asstModel').textContent='Voice ke liye naya SYSTEM version chahiye (update aayega).';return;}
+  var st=SystemBridge.voskModelStatus();
+  if(st==='ready'||st==='loading'){$('asstModel').textContent='Voice taiyaar (offline)';$('btnAsstDl').style.display='none';}
+  else if(st==='downloading'){$('asstModel').textContent='Voice download ho raha hai...';$('btnAsstDl').style.display='none';}
+  else{$('asstModel').textContent='Offline voice abhi nahi hai. Ek baar download karo (internet chahiye).';$('btnAsstDl').style.display='inline-block';}
+}
+function openAssistant(){$('asst').classList.add('on');asstRefreshModel();}
+function closeAssistant(){$('asst').classList.remove('on');}
+$('btnAsst').addEventListener('click',openAssistant);
+$('btnAsstX').addEventListener('click',closeAssistant);
+$('btnAsstDl').addEventListener('click',function(){$('btnAsstDl').style.display='none';$('asstModel').textContent='Download shuru...';try{SystemBridge.voskDownload();}catch(e){}});
+$('btnAsstMic').addEventListener('click',function(){if(window.SystemBridge&&SystemBridge.voskListen)SystemBridge.voskListen();});
+function asstHandle(t){
+  $('asstHeard').textContent='Suna: '+t;
+  var r;try{r=parseCmd(t,asstB);}catch(e){r='Kuch gadbad ho gayi, dubara bolo.';}
+  asstSay(r);
+}
+function asstSend(){var v=$('asstTxt');if(v.value.trim()){asstHandle(v.value.trim());v.value='';}}
+$('btnAsstGo').addEventListener('click',asstSend);
+$('asstTxt').addEventListener('keydown',function(e){if(e.key==='Enter')asstSend();});
+
+/* vosk callbacks from native shell */
+window.UI.onVoskListening=function(){$('asstHeard').textContent='SUN RAHA HOON... bolo';$('btnAsstMic').classList.add('live');};
+window.UI.onVoskPartial=function(t){$('asstHeard').textContent=t;};
+window.UI.onVoskCommand=function(t){$('btnAsstMic').classList.remove('live');asstHandle(t);};
+window.UI.onVoskNoModel=function(){$('btnAsstMic').classList.remove('live');asstRefreshModel();$('asstReply').textContent='Pehle voice download karo (button upar).';};
+window.UI.onVoskDownload=function(p){$('asstModel').textContent='Voice download: '+p+'%';};
+window.UI.onVoskModelReady=function(){asstRefreshModel();asstSay('Voice taiyaar hai. Mic dabao aur bolo.');};
+window.UI.onVoskDownloadError=function(m){$('asstModel').textContent='Download nahi hua: '+m;$('btnAsstDl').style.display='inline-block';};
+window.UI.onVoskError=function(c){
+  $('btnAsstMic').classList.remove('live');
+  var m={permission:'Mic ki permission do, phir mic dabao.',start:'Voice start nahi hua. Dubara dabao ya type karo.',cancel:'Mic band. Dubara dabao.',empty:'Kuch sunai nahi diya, dubara bolo.'};
+  $('asstReply').textContent=m[c]||('Mic error: '+c);
+};
+window.UI.onVoskCallResult=function(res,name){
+  if(res&&res.indexOf('ok')===0)asstSay('Dialer khol diya: '+(res.length>3?res.slice(3):name)+'. Call button tum dabao.');
+  else if(res==='notfound')asstSay(name+' naam ka contact nahi mila.');
+  else asstSay('Contacts ki permission nahi mili.');
+};
