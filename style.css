@@ -87,3 +87,22 @@ textarea{min-height:96px;resize:vertical}
 
 /* mic status line */
 #micStatus{position:fixed;left:0;right:0;bottom:180px;text-align:center;font-size:13px;letter-spacing:.12em;color:var(--neon);text-shadow:0 0 12px rgba(45,212,191,.5);min-height:18px;pointer-events:none;z-index:30}
+
+/* ---------- assistant ---------- */
+#btnAsst{position:absolute;left:18px;bottom:calc(44px + var(--safe-b));width:52px;height:52px;border-radius:50%;border:1.5px solid var(--neon);background:rgba(12,43,40,.6);color:var(--neon);font-size:15px;font-weight:700;letter-spacing:.08em;box-shadow:0 0 14px rgba(45,212,191,.3);z-index:6}
+#asst{background:#070b0e;z-index:15;overflow-y:auto;padding:calc(14px + var(--safe-t)) 18px calc(20px + var(--safe-b));align-items:center}
+.asstHead{width:100%;display:flex;justify-content:space-between;align-items:flex-start}
+.asstTitle{font-size:19px;letter-spacing:.2em;font-weight:700;color:#e8f4f5}
+.asstTitle small{display:block;font-size:10px;letter-spacing:.08em;color:var(--dim);font-weight:400;margin-top:4px}
+#asst .ibtn svg{stroke:var(--neon);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#asstModel{color:var(--dim);font-size:13px;margin-top:14px;min-height:18px;text-align:center;padding:0 6px}
+.aBtn{padding:10px 16px;background:rgba(45,212,191,.12);color:var(--neon);border:1px solid var(--neon);border-radius:10px;font-size:14px;margin-top:8px}
+.aMic{width:120px;height:120px;border-radius:50%;border:2px solid var(--neon);background:rgba(12,43,40,.5);margin:20px 0 10px;box-shadow:0 0 22px rgba(45,212,191,.3);display:flex;align-items:center;justify-content:center}
+.aMic svg{width:44px;height:44px;stroke:#fff;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.aMic.live{background:rgba(45,212,191,.3);box-shadow:0 0 34px rgba(45,212,191,.55);animation:pulse 1s infinite}
+#asstHeard{color:#8fb8bd;min-height:22px;padding:0 10px;text-align:center}
+#asstReply{font-size:17px;min-height:52px;padding:6px 12px;text-align:center;color:#e8f4f5}
+.asstType{display:flex;gap:8px;width:100%;max-width:340px;margin-top:6px}
+.asstType input{flex:1;padding:11px;background:#0d1116;color:#e8f4f5;border:1px solid #1e3a40;border-radius:10px;font-size:15px}
+.asstType .aBtn{margin-top:0}
+#asstHelp{color:var(--dim);font-size:12.5px;margin:16px 8px 0;line-height:1.7;text-align:center}
