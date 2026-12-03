@@ -53,6 +53,12 @@ function parseCmd(raw,B){
   if(res==="notfound") return name+" naam ka contact nahi mila.";
   return "Call nahi ho paya.";
  }
+ // remember (memory)
+ if(/^(yaad rakh|remember|याद रख)/.test(t)){
+  var mm=t.replace(/^(yaad rakho|yaad rakhna|yaad rakh|remember|याद रखो|याद रखना|याद रख)/,"").replace(/^(ki|ke|ka|ये|ye)\s+/,"").trim();
+  if(!mm) return "Kya yaad rakhna hai? Bolo: yaad rakho ...";
+  return B.remember?B.remember(mm):"Memory is version me nahi hai.";
+ }
  // pause media
  if(/pause|video roko|rok do|ruk jao|band karo|रोको|बंद करो/.test(t)&&B.pause){
   var pr=B.pause();
