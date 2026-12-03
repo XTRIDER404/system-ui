@@ -19,15 +19,53 @@ button{font-family:inherit;background:none;border:none;color:inherit;cursor:poin
 #bootFill{display:block;height:100%;width:0;background:var(--neon);box-shadow:0 0 14px var(--neon);border-radius:2px;transition:width .25s}
 #bootMsg{margin-top:14px;font-size:11px;letter-spacing:.3em;color:var(--dim)}
 
-/* ---------- home ---------- */
+/* ---------- home: single assistant screen ---------- */
 #hq{justify-content:flex-end;align-items:center}
-.cornerBar{position:absolute;top:calc(14px + var(--safe-t));left:16px;right:16px;display:flex;justify-content:space-between;z-index:6}
+.topBar{position:absolute;top:calc(14px + var(--safe-t));left:16px;right:16px;display:flex;justify-content:space-between;align-items:center;z-index:6}
+.namePill{padding:9px 22px;border-radius:20px;border:1px solid rgba(45,212,191,.4);background:rgba(10,25,24,.5);font-size:13px;letter-spacing:.3em;font-weight:700;color:#e8fffb;box-shadow:0 0 14px rgba(45,212,191,.18)}
 .ibtn{width:48px;height:48px;border-radius:50%;border:1px solid rgba(45,212,191,.55);background:rgba(10,25,24,.55);box-shadow:0 0 14px rgba(45,212,191,.3);display:flex;align-items:center;justify-content:center}
 .ibtn svg{width:22px;height:22px;stroke:#e8fffb;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #btnMic{width:86px;height:86px;border-radius:50%;border:1.5px solid var(--neon);background:radial-gradient(circle,rgba(45,212,191,.35),rgba(12,43,40,.35));box-shadow:0 0 18px rgba(45,212,191,.5);display:flex;align-items:center;justify-content:center;margin-bottom:calc(34px + var(--safe-b));z-index:6}
 #btnMic svg{width:34px;height:34px;stroke:#fff;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 #btnMic.live{background:radial-gradient(circle,#2dd4bf,#0c4f46);animation:pulse 1s infinite}
 @keyframes pulse{0%,100%{box-shadow:0 0 18px rgba(45,212,191,.45),inset 0 0 16px rgba(45,212,191,.2)}50%{box-shadow:0 0 38px rgba(45,212,191,.9),inset 0 0 28px rgba(45,212,191,.4)}}
+
+/* hud: status, waves, buttons */
+.hud{width:100%;display:flex;flex-direction:column;align-items:center;z-index:6;padding-bottom:calc(26px + var(--safe-b))}
+#heard{color:#8fb8bd;font-size:13px;min-height:18px;padding:0 24px;text-align:center;margin-bottom:2px}
+#reply{color:#e8f4f5;font-size:15.5px;min-height:22px;padding:0 26px;text-align:center;margin-bottom:14px;line-height:1.45}
+.waveWrap{display:flex;align-items:center;gap:12px;margin-bottom:14px;min-height:22px}
+#hudStatus{font-size:13px;letter-spacing:.1em;color:#cfe7e4;white-space:nowrap;text-shadow:0 0 10px rgba(45,212,191,.35)}
+.wave{display:flex;align-items:center;gap:3px;height:20px}
+.wave i{display:block;width:2.5px;height:4px;border-radius:2px;background:var(--neon);opacity:.5}
+.wave.live i{animation:wv .9s ease-in-out infinite;opacity:1}
+.wave.live i:nth-child(2){animation-delay:.12s}
+.wave.live i:nth-child(3){animation-delay:.24s}
+.wave.live i:nth-child(4){animation-delay:.36s}
+.wave.live i:nth-child(5){animation-delay:.48s}
+@keyframes wv{0%,100%{height:4px}50%{height:16px}}
+.hudRow{display:flex;align-items:center;gap:18px}
+.hbtn{width:52px;height:52px;border-radius:50%;border:1px solid rgba(45,212,191,.45);background:rgba(10,25,24,.55);display:flex;align-items:center;justify-content:center;box-shadow:0 0 12px rgba(45,212,191,.18)}
+.hbtn svg{width:21px;height:21px;stroke:#e8fffb;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hbtn.side{display:flex}
+.hbtn.on{background:rgba(45,212,191,.25);box-shadow:0 0 16px rgba(45,212,191,.4)}
+#btnMic{margin-bottom:0}
+.typeRow{display:none;gap:8px;width:100%;max-width:360px;margin-top:14px;padding:0 8px}
+.typeRow.on{display:flex}
+.typeRow input{flex:1;margin:0}
+.typeRow #btnAsstGo{padding:0 18px;border-radius:12px;background:var(--neon);color:#05201c;font-weight:700;font-size:12px;letter-spacing:.1em}
+#modelLine{color:var(--dim);font-size:12px;margin-top:10px;min-height:16px;text-align:center;padding:0 20px}
+#modelLine button{margin-left:8px;padding:5px 12px;border-radius:10px;border:1px solid var(--neon);color:var(--neon);font-size:11px;background:rgba(45,212,191,.1)}
+
+/* camera watching mode */
+#cam{background:#000;z-index:18;align-items:center;justify-content:center}
+#camVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.camPill{position:absolute;top:calc(16px + var(--safe-t));left:16px;padding:7px 14px;border-radius:16px;background:rgba(0,0,0,.55);border:1px solid rgba(45,212,191,.5);color:#e8fffb;font-size:12px;letter-spacing:.08em;z-index:3}
+.camHint{position:absolute;bottom:calc(120px + var(--safe-b));left:0;right:0;text-align:center;color:#e8fffb;font-size:12.5px;text-shadow:0 1px 6px #000;z-index:3;padding:0 30px}
+.camHud{position:absolute;bottom:calc(28px + var(--safe-b));left:0;right:0;display:flex;justify-content:center;align-items:center;gap:34px;z-index:3}
+.camHud .hbtn{background:rgba(0,0,0,.5)}
+.camX{width:64px;height:64px;border-radius:50%;background:#e0243c;display:flex;align-items:center;justify-content:center;box-shadow:0 0 22px rgba(224,36,60,.5)}
+.camX svg{width:26px;height:26px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round}
 
 /* ---------- sheet ---------- */
 #sheet{background:rgba(3,6,8,.55);justify-content:flex-end;opacity:0;pointer-events:none;transition:opacity .3s;z-index:20}
@@ -84,25 +122,3 @@ textarea{min-height:96px;resize:vertical}
 #updBar.on{display:flex;animation:fadeIn .4s}
 #updBar span{font-size:13px;letter-spacing:.25em;color:var(--neon)}
 #updBar button{background:var(--neon);color:#062a26;border:0;border-radius:10px;padding:9px 14px;font-family:'Rajdhani',sans-serif;font-weight:700;font-size:13px;letter-spacing:.05em;cursor:pointer}
-
-/* mic status line */
-#micStatus{position:fixed;left:0;right:0;bottom:180px;text-align:center;font-size:13px;letter-spacing:.12em;color:var(--neon);text-shadow:0 0 12px rgba(45,212,191,.5);min-height:18px;pointer-events:none;z-index:30}
-
-/* ---------- assistant ---------- */
-#btnAsst{position:absolute;left:18px;bottom:calc(44px + var(--safe-b));width:52px;height:52px;border-radius:50%;border:1.5px solid var(--neon);background:rgba(12,43,40,.6);color:var(--neon);font-size:15px;font-weight:700;letter-spacing:.08em;box-shadow:0 0 14px rgba(45,212,191,.3);z-index:6}
-#asst{background:#070b0e;z-index:15;overflow-y:auto;padding:calc(14px + var(--safe-t)) 18px calc(20px + var(--safe-b));align-items:center}
-.asstHead{width:100%;display:flex;justify-content:space-between;align-items:flex-start}
-.asstTitle{font-size:19px;letter-spacing:.2em;font-weight:700;color:#e8f4f5}
-.asstTitle small{display:block;font-size:10px;letter-spacing:.08em;color:var(--dim);font-weight:400;margin-top:4px}
-#asst .ibtn svg{stroke:var(--neon);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-#asstModel{color:var(--dim);font-size:13px;margin-top:14px;min-height:18px;text-align:center;padding:0 6px}
-.aBtn{padding:10px 16px;background:rgba(45,212,191,.12);color:var(--neon);border:1px solid var(--neon);border-radius:10px;font-size:14px;margin-top:8px}
-.aMic{width:120px;height:120px;border-radius:50%;border:2px solid var(--neon);background:rgba(12,43,40,.5);margin:20px 0 10px;box-shadow:0 0 22px rgba(45,212,191,.3);display:flex;align-items:center;justify-content:center}
-.aMic svg{width:44px;height:44px;stroke:#fff;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.aMic.live{background:rgba(45,212,191,.3);box-shadow:0 0 34px rgba(45,212,191,.55);animation:pulse 1s infinite}
-#asstHeard{color:#8fb8bd;min-height:22px;padding:0 10px;text-align:center}
-#asstReply{font-size:17px;min-height:52px;padding:6px 12px;text-align:center;color:#e8f4f5}
-.asstType{display:flex;gap:8px;width:100%;max-width:340px;margin-top:6px}
-.asstType input{flex:1;padding:11px;background:#0d1116;color:#e8f4f5;border:1px solid #1e3a40;border-radius:10px;font-size:15px}
-.asstType .aBtn{margin-top:0}
-#asstHelp{color:var(--dim);font-size:12.5px;margin:16px 8px 0;line-height:1.7;text-align:center}
