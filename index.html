@@ -34,6 +34,22 @@
   </div>
   <div id="micStatus"></div>
   <button id="btnMic" aria-label="Mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+  <button id="btnAsst" aria-label="Assistant">AI</button>
+</section>
+
+<!-- ASSISTANT -->
+<section id="asst" class="screen">
+  <div class="asstHead">
+    <div class="asstTitle">ASSISTANT<small>offline voice, tumhare phone par</small></div>
+    <button class="ibtn" id="btnAsstX" aria-label="Band karo"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div id="asstModel"></div>
+  <button id="btnAsstDl" class="aBtn" style="display:none">Voice download karo (42 MB, ek baar)</button>
+  <button id="btnAsstMic" class="aMic" aria-label="Bolo"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+  <div id="asstHeard">Mic dabao, ek baar bolo</div>
+  <div id="asstReply"></div>
+  <div class="asstType"><input id="asstTxt" placeholder="ya type karo" autocomplete="off"><button id="btnAsstGo" class="aBtn">Bhejo</button></div>
+  <div id="asstHelp">Bolo: "whatsapp kholo", "mummy ko call karo", "subah 6 baje alarm", "5 minute ka timer", "torch chalu karo", "youtube par gaane search karo", "google par weather search karo", "time kya hai", "aaj ki date".</div>
 </section>
 
 <!-- SHEET (Settings / Profile / Plan) -->
@@ -42,6 +58,7 @@
 <div id="updBar"><span>UPDATE FOUND</span><button id="btnUpd">UPDATE KARO</button></div>
 <div id="toast"></div>
 <script src="gfx.js"></script>
+<script src="parser.js"></script>
 <script src="app.js"></script>
 <script>if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){navigator.serviceWorker.register("sw.js").catch(function(){});}</script>
 </body>
