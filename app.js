@@ -266,7 +266,8 @@ var asstB={
   alarm:function(h,m){return SystemBridge.setAlarm(h,m);},
   url:function(u){return SystemBridge.openUrl(u);},
   call:function(n){return SystemBridge.dialContact(n);},
-  openApp:function(t){return SystemBridge.tryOpenApp(t);}
+  openApp:function(t){return SystemBridge.tryOpenApp(t);},
+  waSend:function(name,msg){return waStart(name,msg);}
 };
 function asstSay(t){$('asstReply').textContent=t;try{if(window.SystemBridge&&SystemBridge.speak)SystemBridge.speak(t);}catch(e){}}
 function asstRefreshModel(){
@@ -308,4 +309,24 @@ window.UI.onVoskCallResult=function(res,name){
   if(res&&res.indexOf('ok')===0)asstSay('Dialer khol diya: '+(res.length>3?res.slice(3):name)+'. Call button tum dabao.');
   else if(res==='notfound')asstSay(name+' naam ka contact nahi mila.');
   else asstSay('Contacts ki permission nahi mili.');
+};
+
+/* whatsapp send: contact lookup then wa.me link (he taps send himself) */
+var waPending=null;
+function waStart(name,msg){
+  if(!window.SystemBridge||!SystemBridge.findContact)return 'Is SYSTEM version me ye command nahi hai (update aayega).';
+  waPending={name:name,msg:msg};
+  SystemBridge.findContact(name);
+  return name+' ka number dhundh raha hoon...';
+}
+window.UI.onContactResult=function(nm,num){
+  if(!waPending)return;
+  var p=waPending;waPending=null;
+  if(!num){asstSay(p.name+' naam ka contact nahi mila.');return;}
+  var d=String(num).replace(/[^0-9]/g,'');
+  if(d.length===10)d='91'+d;
+  else if(d.length===11&&d.charAt(0)==='0')d='91'+d.slice(1);
+  if(d.length<10){asstSay(p.name+' ka number sahi nahi mila.');return;}
+  SystemBridge.openUrl('https://wa.me/'+d+'?text='+encodeURIComponent(p.msg));
+  asstSay('WhatsApp khul raha hai: '+(nm||p.name)+'. Message likh ke ready hai, send tum dabao.');
 };
