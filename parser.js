@@ -53,6 +53,11 @@ function parseCmd(raw,B){
   if(res==="notfound") return name+" naam ka contact nahi mila.";
   return "Call nahi ho paya.";
  }
+ // pause media
+ if(/pause|video roko|rok do|ruk jao|band karo|रोको|बंद करो/.test(t)&&B.pause){
+  var pr=B.pause();
+  return pr?"Media rok diya. Dobara chalane ke liye wahi app kholo.":"Koi media chal nahi raha tha ya rok nahi paya.";
+ }
  // whatsapp message (opens chat with text ready; user taps send)
  if(/whatsapp|व्हाट्सएप|व्हाट्सऐप|व्हाट्स एप/.test(t)&&/bhejo|bhej|send|likho|likh|message|मैसेज|भेजो|लिखो/.test(t)){
   var wm=t.match(/^whatsapp\s+(?:par|pe|me|mein)\s+(.+?)\s+ko\s+(.+?)(?:\s+ka\s+message)?\s+(?:bhejo|bhej do|bhej|send karo|send|likho|likh do|likh|message karo)$/)
