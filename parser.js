@@ -53,6 +53,17 @@ function parseCmd(raw,B){
   if(res==="notfound") return name+" naam ka contact nahi mila.";
   return "Call nahi ho paya.";
  }
+ // whatsapp message (opens chat with text ready; user taps send)
+ if(/whatsapp|व्हाट्सएप|व्हाट्सऐप|व्हाट्स एप/.test(t)&&/bhejo|bhej|send|likho|likh|message|मैसेज|भेजो|लिखो/.test(t)){
+  var wm=t.match(/^whatsapp\s+(?:par|pe|me|mein)\s+(.+?)\s+ko\s+(.+?)(?:\s+ka\s+message)?\s+(?:bhejo|bhej do|bhej|send karo|send|likho|likh do|likh|message karo)$/)
+    ||t.match(/^(.+?)\s+ko\s+(?:whatsapp\s+(?:par|pe|me|mein)\s+)?(.+?)(?:\s+ka\s+message)?\s+(?:whatsapp\s+(?:par|pe|me|mein)\s+)?(?:bhejo|bhej do|bhej|send karo|send|likho|likh do|likh|message karo|karo)$/);
+  if(wm){
+   var wn=pstrip(wm[1],FILL).replace(/\s+/g," ").trim();
+   var wmsg=wm[2].replace(/^["']|["']$/g,"").trim();
+   if(wn&&wmsg&&B.waSend) return B.waSend(wn,wmsg);
+  }
+  return "Kisko kya bhejna hai? Bolo: mummy ko whatsapp par hello bhejo.";
+ }
  // youtube search
  var y=t.match(/^youtube (?:par|pe|me|mein|on|search)\s+(.+)$/)||t.match(/^(.+?)\s+youtube (?:par|pe|me|mein)(?: search| khojo| chalao| play)?(?: karo)?$/)||t.match(/^(?:यूट्यूब|youtube) (?:पर|पे|में)\s+(.+)$/);
  if(y){var q=pstrip(y[1],["search","karo","khojo","dhundo","chalao","play","सर्च","करो"]);B.url("https://www.youtube.com/results?search_query="+encodeURIComponent(q));return "YouTube par "+q+" khoj raha hoon."}
