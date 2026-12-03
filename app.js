@@ -116,16 +116,56 @@ var asstB={
     return 'Yaad rakh liya. Ab '+S.memory.length+' baatein yaad hain.';
   }
 };
-function brain(t){
-  if(!S.apiKey)return Promise.resolve(null);
-  var mem=S.memory.slice(-10).join('; ');
-  var prompt='Tum SYSTEM ho, '+(S.fname||'Santosh')+' (Boss) ka personal voice assistant. Hinglish (Roman script) me 1-2 line ka chhota jawab do, seedha aur dosti wala. Agar poochha kaam tum nahi kar sakte to seedha bolo kya nahi kar sakte.'+(mem?' In baaton ko hamesha yaad rakho: '+mem:'')+' Boss ne kaha: '+t;
+function gemini(prompt){
   return fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key='+encodeURIComponent(S.apiKey),{
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})
   }).then(function(r){return r.json();}).then(function(j){
     try{var o=j.candidates[0].content.parts[0].text;return (o||'').trim()||null;}catch(e){return null;}
   }).catch(function(){return null;});
+}
+/* free-form command -> structured action (JSON) via Gemini; null = no key/failure */
+function brainAct(t){
+  if(!S.apiKey)return Promise.resolve(null);
+  var mem=S.memory.slice(-10).join('; ');
+  var p='Tum SYSTEM ho, '+(S.fname||'Santosh')+' (Boss) ka voice assistant. User ka command samajh ke SIRF ek JSON object do, koi aur text nahi, koi markdown nahi. '+
+    'Sirf ye actions allowed hain: '+
+    '{"a":"open","app":"APPNAME"} koi app/site kholna. '+ 
+    '{"a":"call","who":"NAAM"} kisi ko call (dialer khulega). '+
+    '{"a":"wa","who":"NAAM","msg":"MESSAGE"} whatsapp par message. '+
+    '{"a":"youtube","q":"QUERY"} youtube par search/play. '+
+    '{"a":"search","q":"QUERY"} google search. '+
+    '{"a":"alarm","h":GHANTA_0_23,"m":MINUTE} alarm lagana. '+
+    '{"a":"timer","sec":SECONDS} timer lagana. '+
+    '{"a":"torch","on":true} torch chalu; {"a":"torch","on":false} band. '+
+    '{"a":"pause"} chalta video/media rokna. '+
+    '{"a":"remember","text":"BAAT"} koi baat hamesha yaad rakhni hai. '+
+    '{"a":"answer","text":"JAWAB"} koi sawaal ya baat: Hinglish (Roman) me 1-2 line ka chhota jawab. '+
+    'Naam Hinglish me jo bola wo hi rakho. Time AM/PM ko 24-ghante me badlo (subah=AM, shaam/raat=PM).'+(mem?' Yaad rakhi baatein: '+mem:'')+' Command: '+t;
+  return gemini(p).then(function(txt){
+    if(!txt)return null;
+    var m=txt.replace(/```json|```/g,'').trim();
+    var i=m.indexOf('{'),j=m.lastIndexOf('}');
+    if(i<0||j<=i)return {a:'answer',text:m};
+    try{var o=JSON.parse(m.slice(i,j+1));return (o&&o.a)?o:null;}catch(e){return {a:'answer',text:m};}
+  });
+}
+function execAct(o){
+  if(!o||!o.a)return 'Samajh nahi aaya, dubara bolo.';
+  switch(o.a){
+    case 'open':{var ap=String(o.app||'').toLowerCase().trim();if(!ap)return 'Kaun sa app?';if(asstB.openApp(ap))return ap+' khol raha hoon.';asstB.url('https://www.google.com/search?q='+encodeURIComponent(o.app));return 'App nahi mila, Google par dhoondh raha hoon: '+o.app;}
+    case 'call':{if(!o.who)return 'Kisko call karna hai?';var r=asstB.call(o.who);if(r==='notfound')return o.who+' naam ka contact nahi mila.';if(r==='permission')return 'Contacts ki permission do, phir wahi bolo.';return 'Dialer khol diya: '+o.who+'. Call button tum dabao.';}
+    case 'wa':{if(!o.who||!o.msg)return 'Kisko kya bhejna hai?';return asstB.waSend(o.who,o.msg);}
+    case 'youtube':{var q=o.q||'';asstB.url('https://www.youtube.com/results?search_query='+encodeURIComponent(q));return 'YouTube par '+q+' khoj raha hoon.';}
+    case 'search':{var q2=o.q||'';asstB.url('https://www.google.com/search?q='+encodeURIComponent(q2));return 'Google par '+q2+' khoj raha hoon.';}
+    case 'alarm':{var h=parseInt(o.h),mn=parseInt(o.m)||0;if(isNaN(h)||h>23||mn>59)return 'Time samajh nahi aaya. Bolo: subah 6 baje alarm.';return asstB.alarm(h,mn)?('Alarm laga diya: '+(h<10?'0':'')+h+':'+(mn<10?'0':'')+mn+'.'):'Alarm nahi lag paya.';}
+    case 'timer':{var s=parseInt(o.sec);if(!s||s<1)return 'Kitne time ka timer?';return asstB.timer(s)?('Timer laga diya: '+Math.round(s/60*10)/10+' minute.'):'Timer nahi lag paya.';}
+    case 'torch':{var tr=asstB.torch(!!o.on);return tr==='ok'?(o.on?'Torch chalu kar di.':'Torch band kar di.'):'Torch nahi chal payi.';}
+    case 'pause':{return asstB.pause()?'Media rok diya.':'Koi media chal nahi raha tha ya rok nahi paya.';}
+    case 'remember':{return asstB.remember(String(o.text||'').trim()||'kuch');}
+    case 'answer':{return String(o.text||'Samajh nahi aaya.');}
+  }
+  return 'Samajh nahi aaya, dubara bolo.';
 }
 function handle(t){
   $('heard').textContent='Suna: '+t;
@@ -134,9 +174,10 @@ function handle(t){
     if(S.apiKey){
       setHud('thinking','Soch raha hoon...');
       $('reply').textContent='...';
-      brain(t).then(function(ans){
-        if(ans){say(ans);}
-        else{say('AI se jawab nahi mila. Internet ya API key check karo.');}
+      brainAct(t).then(function(act){
+        if(!act){say('AI se jawab nahi mila. Internet ya API key check karo.');return;}
+        var out;try{out=execAct(act);}catch(e){out='Kaam nahi ho paya, dubara bolo.';}
+        say(out);
       });
       return;
     }
